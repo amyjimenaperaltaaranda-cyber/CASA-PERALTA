@@ -1,26 +1,26 @@
-<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <style>
-    @media (prefers-color-scheme: light) {
-      .background { fill: black; }
-      .foreground { fill: white; }
-    }
-    @media (prefers-color-scheme: dark) {
-      .background { fill: white; }
-      .foreground { fill: black; }
-    }
-  </style>
-  <g clip-path="url(#clip0_7960_43945)">
-    <rect class="background" width="180" height="180" rx="37" />
-    <g style="transform: scale(95%); transform-origin: center">
-      <path class="foreground"
-        d="M101.141 53H136.632C151.023 53 162.689 64.6662 162.689 79.0573V112.904H148.112V79.0573C148.112 78.7105 148.098 78.3662 148.072 78.0251L112.581 112.898C112.701 112.902 112.821 112.904 112.941 112.904H148.112V126.672H112.941C98.5504 126.672 86.5638 114.891 86.5638 100.5V66.7434H101.141V100.5C101.141 101.15 101.191 101.792 101.289 102.422L137.56 66.7816C137.255 66.7563 136.945 66.7434 136.632 66.7434H101.141V53Z" />
-      <path class="foreground"
-        d="M65.2926 124.136L14 66.7372H34.6355L64.7495 100.436V66.7372H80.1365V118.47C80.1365 126.278 70.4953 129.958 65.2926 124.136Z" />
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <clipPath id="clip0_7960_43945">
-      <rect width="180" height="180" fill="white" />
-    </clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1c12"/>
+      <stop offset="1" stop-color="#14100d"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.58" r="0.5">
+      <stop offset="0" stop-color="#f3b24a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#f3b24a" stop-opacity="0"/>
+    </radialGradient>
   </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="296" r="210" fill="url(#glow)"/>
+  <!-- techo -->
+  <path d="M96 252 L256 116 L416 252" fill="none" stroke="#f3b24a" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- chimenea -->
+  <rect x="338" y="138" width="34" height="70" rx="6" fill="#f3b24a"/>
+  <!-- casa -->
+  <path d="M140 240 L256 142 L372 240 V392 a20 20 0 0 1 -20 20 H160 a20 20 0 0 1 -20 -20 Z" fill="#c8793a"/>
+  <!-- ventana iluminada -->
+  <rect x="172" y="262" width="62" height="62" rx="10" fill="#ffe2a3"/>
+  <path d="M203 262 V324 M172 293 H234" stroke="#c8793a" stroke-width="7"/>
+  <!-- puerta -->
+  <path d="M276 412 V300 a30 30 0 0 1 60 0 V412 Z" fill="#5a3418"/>
+  <circle cx="322" cy="360" r="6" fill="#f3b24a"/>
 </svg>

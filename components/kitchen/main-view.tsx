@@ -14,12 +14,14 @@ import { ActionCaption, InventoryHud, PlayerBadge } from './hud'
 import { PetStation } from './pet-station'
 import { LaundryAlert } from '@/components/laundry/laundry-alert'
 import { RoomSwitch } from './room-switch'
+import { VoicePanel } from '@/components/voice/voice-panel'
 import { UmbrellaPanel } from './umbrella-panel'
 
 export function MainView() {
   const { state, dispatch } = useGame()
   const freezerLevel = zoneLevel('freezer', state.lots, state.today)
   const [hover, setHover] = useState<ZoomView | null>(null)
+  const [voiceOpen, setVoiceOpen] = useState(false)
   const open = (view: ZoomView) => dispatch({ type: 'zoom', view })
 
   return (
@@ -59,8 +61,8 @@ export function MainView() {
 
       <motion.button
         type="button"
-        aria-label="Post-it de compras por voz"
-        onClick={() => dispatch({ type: 'toast', message: 'El registro de compras por voz llegará pronto' })}
+        aria-label="Post-it de voz: dictar compras o lo que hay en casa"
+        onClick={() => setVoiceOpen(true)}
         className="absolute z-30 flex cursor-pointer flex-col items-center justify-center gap-[6%] bg-yellow-300 text-stone-800 shadow-[0_6px_12px_rgba(0,0,0,0.45)] outline-none focus-visible:ring-2 focus-visible:ring-white"
         style={{ ...rectStyle(VOICE_NOTE), rotate: -4 }}
         whileHover={{ scale: 1.12, rotate: 0 }}
@@ -71,6 +73,7 @@ export function MainView() {
         <span className="text-[max(0.5rem,0.6vw)] font-medium leading-none">Voz</span>
       </motion.button>
       <HistoryPostIt rect={HISTORY_NOTE} />
+      {voiceOpen && <VoicePanel onClose={() => setVoiceOpen(false)} />}
 
       <div aria-hidden className="pointer-events-none absolute inset-0 z-40 shadow-[inset_0_0_120px_rgba(0,0,0,0.45)]" />
 

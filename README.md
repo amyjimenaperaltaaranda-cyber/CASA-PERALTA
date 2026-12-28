@@ -11,6 +11,10 @@ dispositivos de la familia.
 - **Cocina:** refrigeradora y congelador, alacena, frutero con madurez, estación de las gatas, paragüero, post-it de
   historial y lista de compras automática.
 - **Baño:** gabinete de toallas y canastas de ropa, estante, papel higiénico, botiquín, lavabo y área de limpieza.
+- **Dictado por voz:** el post-it «Voz» del mural escucha lo que compraste o lo que hay en casa («2 kilos de tomate,
+  una plancha de huevos…») y lo ordena con IA en productos, cantidades y lugares para revisarlo y registrarlo.
+- **Empezar de cero:** la administradora puede borrar los registros antiguos (con respaldo descargable) para cargar el
+  inventario real.
 - **Inventario por lotes:** cada compra es un lote con su cantidad y vencimiento; se usa primero lo que vence antes y la
   app aprende el ritmo de consumo para avisar cuándo se acaba.
 
@@ -28,7 +32,10 @@ Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Framer Motion · Fireb
    pnpm dev
    ```
 
-3. Sin Firebase configurado la app funciona en modo demo: arranca con el inventario de ejemplo y los cambios se
+3. Para el dictado con IA, activa **AI Logic** en la consola de Firebase (Gemini Developer API, sin costo) y, si la
+   consola activó App Check, crea una clave de reCAPTCHA Enterprise y ponla en `NEXT_PUBLIC_RECAPTCHA_SITE_KEY`.
+   Sin IA, el dictado igual funciona con reglas simples.
+4. Sin Firebase configurado la app funciona en modo demo: arranca con el inventario de ejemplo y los cambios se
    pierden al recargar (solo los PIN quedan guardados en el navegador).
 
 Las reglas sugeridas de Firestore están en [`FIRESTORE.md`](FIRESTORE.md).

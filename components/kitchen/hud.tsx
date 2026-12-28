@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion'
 import { LogOut, MousePointer2 } from 'lucide-react'
+import { AdminButton } from '@/components/admin/admin-panel'
 import { useGame } from '@/components/game/game-provider'
 import { household } from '@/lib/inventory'
 import { computeHudStats } from '@/lib/lots'
@@ -24,6 +25,7 @@ export function PlayerBadge() {
         <p className="text-[0.6rem] uppercase tracking-[0.2em] text-hud-muted">Hogar</p>
         <p className="text-xs">{household}</p>
       </div>
+      <AdminButton />
       <button
         type="button"
         onClick={() => dispatch({ type: 'logout' })}

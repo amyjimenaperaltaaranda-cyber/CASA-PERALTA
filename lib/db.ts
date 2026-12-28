@@ -71,6 +71,8 @@ function parseLot(id: string, data: Record<string, unknown>): Lot | null {
     deletedAt: str(data.deletedAt),
     ripe: parseRipe(data.ripe),
     parentLotId: str(data.parentLotId),
+    ...(str(data.brand) ? { brand: str(data.brand) as string } : {}),
+    ...(num(data.price) !== null ? { price: num(data.price) as number } : {}),
   }
 }
 
@@ -90,18 +92,33 @@ export function subscribeLots(seed: Lot[], onData: (lots: Lot[]) => void, onErro
   let toppedUp = false
 
   connect()
-    .then(({ fs, db }) => {
+    .then(async ({ fs, db }) => {
+      // Tras «Empezar de cero» (meta/inventory) la casa ya no usa el inventario de ejemplo: no se siembra ni se rellena.
+      // Se vuelve a consultar justo antes de escribir: otro dispositivo pudo empezar de cero mientras esta pestaña seguía abierta.
+      let fresh = false
+      const checkFresh = async () => {
+        if (!fresh) fresh = await fs.getDoc(fs.doc(db, 'meta', 'inventory')).then((meta) => meta.exists(), () => true)
+        return fresh
+      }
+      await checkFresh()
       if (cancelled) return
       unsubscribe = fs.onSnapshot(
         fs.collection(db, 'lots'),
         (snapshot) => {
           if (snapshot.empty) {
+            if (fresh) {
+              if (!snapshot.metadata.fromCache) onData([])
+              return
+            }
             // Una caché vacía no significa que el servidor esté vacío: solo sembramos con datos del servidor.
             if (snapshot.metadata.fromCache || seeding) return
             seeding = true
-            const batch = fs.writeBatch(db)
-            for (const lot of seed) batch.set(fs.doc(db, 'lots', lot.id), { ...lot, updatedAt: fs.serverTimestamp() })
-            batch.commit().catch(onError)
+            void checkFresh().then((started) => {
+              if (started) return onData([])
+              const batch = fs.writeBatch(db)
+              for (const lot of seed) batch.set(fs.doc(db, 'lots', lot.id), { ...lot, updatedAt: fs.serverTimestamp() })
+              batch.commit().catch(onError)
+            })
             return
           }
           const lots: Lot[] = []
@@ -110,13 +127,16 @@ export function subscribeLots(seed: Lot[], onData: (lots: Lot[]) => void, onErro
             if (lot) lots.push(lot)
           })
           // Insumos nuevos del catálogo (p. ej. el baño) que aún no tienen ningún lote: se siembran una sola vez.
-          if (!snapshot.metadata.fromCache && !toppedUp) {
+          if (!fresh && !snapshot.metadata.fromCache && !toppedUp) {
             const missing = seed.filter((lot) => !lots.some((entry) => entry.articleId === lot.articleId))
             if (missing.length) {
               toppedUp = true
-              const batch = fs.writeBatch(db)
-              for (const lot of missing) batch.set(fs.doc(db, 'lots', lot.id), { ...lot, updatedAt: fs.serverTimestamp() })
-              batch.commit().catch(onError)
+              void checkFresh().then((started) => {
+                if (started) return
+                const batch = fs.writeBatch(db)
+                for (const lot of missing) batch.set(fs.doc(db, 'lots', lot.id), { ...lot, updatedAt: fs.serverTimestamp() })
+                batch.commit().catch(onError)
+              })
             }
           }
           onData(lots)
@@ -422,3 +442,66 @@ export async function saveSettings(articleId: string, settings: ProductSettings,
   for (const movement of movements) batch.set(fs.doc(fs.collection(db, 'movements')), movementDoc(fs, movement, by))
   await batch.commit()
 }
+
+/* ------------------------------ empezar de cero ------------------------------ */
+
+/** Qué se puede limpiar. Las canastas no se borran: vuelven a quedar vacías. */
+export type ResetScope = 'lots' | 'movements' | 'products' | 'productSettings' | 'hampers' | 'petTracker'
+export const RESET_COLLECTIONS: ResetScope[] = ['lots', 'movements', 'products', 'productSettings', 'hampers', 'petTracker']
+
+/** Convierte lo que devuelve Firestore (marcas de tiempo incluidas) a JSON simple para el respaldo. */
+function plain(value: unknown): unknown {
+  if (value && typeof value === 'object') {
+    const maybe = value as { toDate?: () => Date }
+    if (typeof maybe.toDate === 'function') return maybe.toDate().toISOString()
+    if (Array.isArray(value)) return value.map(plain)
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, plain(entry)]))
+  }
+  return value
+}
+
+/** Cuántos documentos hay en cada colección (para mostrarlo antes de limpiar). */
+export async function countCollections(scopes: ResetScope[]): Promise<Record<string, number>> {
+  if (!firebaseConfigured) return {}
+  const { fs, db } = await connect()
+  const counts: Record<string, number> = {}
+  for (const scope of scopes) counts[scope] = (await fs.getCountFromServer(fs.collection(db, scope))).data().count
+  return counts
+}
+
+/** Copia completa de las colecciones elegidas, lista para descargar como JSON antes de borrar. */
+export async function backupCollections(scopes: ResetScope[]): Promise<Record<string, Record<string, unknown>[]>> {
+  if (!firebaseConfigured) return {}
+  const { fs, db } = await connect()
+  const out: Record<string, Record<string, unknown>[]> = {}
+  for (const scope of scopes) {
+    const snapshot = await fs.getDocs(fs.collection(db, scope))
+    out[scope] = snapshot.docs.map((entry) => ({ id: entry.id, ...(plain(entry.data()) as Record<string, unknown>) }))
+  }
+  return out
+}
+
+/**
+ * Borra de verdad las colecciones elegidas (de 400 en 400), deja las canastas vacías y marca `meta/inventory`
+ * para que la app no vuelva a sembrar el inventario de ejemplo. Solo la administradora puede (ver FIRESTORE.md).
+ */
+export async function resetCollections(scopes: ResetScope[], hampers: Hamper[], by: string, onProgress?: (text: string) => void) {
+  if (!firebaseConfigured) return
+  const { fs, db } = await connect()
+  for (const scope of scopes) {
+    if (scope === 'hampers') continue
+    const snapshot = await fs.getDocs(fs.collection(db, scope))
+    for (let start = 0; start < snapshot.docs.length; start += 400) {
+      const batch = fs.writeBatch(db)
+      for (const entry of snapshot.docs.slice(start, start + 400)) batch.delete(entry.ref)
+      await batch.commit()
+      onProgress?.(`${scope}: ${Math.min(start + 400, snapshot.docs.length)} de ${snapshot.docs.length}`)
+    }
+  }
+  const batch = fs.writeBatch(db)
+  if (scopes.includes('hampers')) for (const hamper of hampers) batch.set(fs.doc(db, 'hampers', hamper.id), { ...hamper, updatedBy: by, updatedAtServer: fs.serverTimestamp() })
+  batch.set(fs.doc(db, 'meta', 'inventory'), { resetAt: fs.serverTimestamp(), resetBy: by, cleared: scopes })
+  batch.set(fs.doc(fs.collection(db, 'movements')), movementDoc(fs, { articleId: 'meta:inventory', lotId: '', kind: 'edit', amount: 0, detail: `Se empezó de cero (${scopes.join(', ')})` }, by))
+  await batch.commit()
+}
+

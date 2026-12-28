@@ -14,6 +14,11 @@ export type Expiry =
 
 /** Una forma de comprar. `amount` va en la unidad base; `kg` sirve para aprender cuántas piezas trae un kilo. */
 export type BuyOption = { id: string; label: string; hint?: string; amount?: number; kg?: number }
+/**
+ * Marca de un producto. `price` = precio de referencia en soles de la presentación habitual (la primera de `buy`).
+ * `aliases` = cómo se dice al dictar («súper cat»). La marca con `current` es la que se compra ahora.
+ */
+export type Brand = { name: string; aliases?: string[]; price?: number; current?: boolean; note?: string }
 export type UseOption = { id: string; label: string; amount: number }
 
 /** Medida de cocina para ingresar cantidades («3 tazas»). `amount` = cuánto es una medida en la unidad base. */
@@ -56,6 +61,8 @@ export type Article = {
   createdAt?: string
   /** Borrado suave: el producto se oculta pero sigue guardado y se puede restaurar. */
   deletedAt?: string | null
+  /** Marcas conocidas (la actual y las de antes), para reconocerlas al dictar y comparar precios. */
+  brands?: Brand[]
 }
 
 export type Shelf = { id: string; name: string; zone: StockZone; rect: Rect; image?: string }
@@ -275,7 +282,18 @@ export const articles: Article[] = [
   }),
 
   // Estación de mascotas (9 kg a 143 g/día ≈ 9 semanas)
-  grain('croquetas', 'croquetas', 'Croquetas Michicat', 0, [bag('Costal 9 kg', 9000)], { passive: true, par: 9000, plannedPerDay: 143 }),
+  // Desde dic. 2026 se compra Supercat (S/ 72 el costal, con taurina); antes Michicat (S/ 60, más genérica).
+  // La meta no es ahorrar sino que los 9 kg rindan: ~1 kg por semana (143 g/día) para su peso y edad.
+  grain('croquetas', 'croquetas', 'Croquetas Supercat', 0, [bag('Costal 9 kg', 9000)], {
+    passive: true,
+    par: 9000,
+    plannedPerDay: 143,
+    brands: [
+      { name: 'Supercat', aliases: ['supercat', 'super cat', 'super gato', 'super kat'], price: 72, current: true, note: 'con taurina' },
+      // El dictado del celular suele oír «Michigan».
+      { name: 'Michicat', aliases: ['michicat', 'michi cat', 'michigan', 'michi gan'], price: 60, note: 'la de antes, más genérica' },
+    ],
+  }),
 ]
 
 /** Líquidos que se miden en mililitros. `daily` = uso diario: la cantidad baja sola entre revisiones (como el arroz). */
@@ -606,4 +624,34 @@ export function toBase(qty: number, unit: Measure) {
 
 /** «3 tazas», «½ taza», «1 cucharada». */
 export const formatMeasure = (qty: number, unit: Measure) => `${formatQty(qty)} ${qty <= 1.04 ? unit.label[0] : unit.label[1]}`
+
+/* ------------------------------------ marcas ------------------------------------ */
+
+const compact = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]+/g, '')
+
+/** La marca que se compra ahora (o la única). */
+export const currentBrand = (article: Article): Brand | null => article.brands?.find((brand) => brand.current) ?? article.brands?.[0] ?? null
+
+/** Marca de un producto por su nombre o como se dijo («súper cat» → Supercat). */
+export function brandByName(article: Article, said: string | null | undefined): Brand | null {
+  if (!said || !article.brands) return null
+  const key = compact(said)
+  if (!key) return null
+  return article.brands.find((brand) => [brand.name, ...(brand.aliases ?? [])].some((alias) => key.includes(compact(alias)))) ?? null
+}
+
+/** Producto y marca mencionados en un texto, si alguna marca conocida aparece en él. */
+export function findBrand(text: string, list: Article[]): { article: Article; brand: Brand } | null {
+  const key = compact(text)
+  if (!key) return null
+  for (const article of list) {
+    for (const brand of article.brands ?? []) {
+      if ([brand.name, ...(brand.aliases ?? [])].some((alias) => key.includes(compact(alias)))) return { article, brand }
+    }
+  }
+  return null
+}
+
+/** Precio en soles para mostrar: «S/ 60» o «S/ 12.50». */
+export const formatSoles = (value: number) => `S/ ${Number.isInteger(value) ? value : value.toFixed(2)}`
 

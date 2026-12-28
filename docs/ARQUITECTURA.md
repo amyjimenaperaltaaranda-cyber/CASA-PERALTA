@@ -20,6 +20,7 @@ Los diagramas están escritos en [Mermaid](https://mermaid.js.org/) y GitHub los
 10. [Ciclo de vida de un lote](#10-ciclo-de-vida-de-un-lote)
 11. [Escalabilidad y seguridad](#11-escalabilidad-y-seguridad)
 12. [Hoja de ruta](#12-hoja-de-ruta)
+13. [Dictado por voz y «Empezar de cero»](#13-dictado-por-voz-y-empezar-de-cero)
 
 ---
 
@@ -137,7 +138,7 @@ flowchart TD
   C --> FT["Frutero"]
   C --> PE["Estación de Monchi y Mandy"]
   C --> HI["Post-it Historial"]
-  C --> VO["Post-it Voz (próximo: dictado)"]
+  C --> VO["Post-it Voz: dictar compras o lo que hay"]
   C --> UM["Paragüero"]
   C --> SH["Lista de compras"]
   C <-->|Cambio de ambiente| B["Baño"]
@@ -562,4 +563,71 @@ Orden acordado; cada paso se apoya en la estructura de este documento.
 | 3 | **Pagos de servicios** (nuevo ícono) | `services`, `bills`, `billPayments`: monto, fecha, quién pagó, vencimiento con aviso, historial y gasto por mes. |
 | 4 | **Post-its del mural** | «Quién pagó» (lee `bills`) y calendario familiar (`events` con repetición y fechas especiales: Día del Padre, de la Madre, del Ingeniero, del Niño, del Informático, del Agrónomo, del Fotógrafo…). |
 | 5 | **Gestión de usuarios** (solo admin) | `users` como fuente de la llave familiar; altas, cambios y bajas suaves. |
-| 6 | **IA con Gemini** (Firebase AI Logic) | Dictar compras → `{ producto, qty, medida }` validado con `products.aliases` y `dictionary.ts`; recetas con prioridad por vida (sección 9); `recipes` y `mealPlan`. |
+| 6 | **IA con Gemini** (Firebase AI Logic) | ✅ Dictado de compras e inventario (sección 13). Pendiente: recetas con prioridad por vida (sección 9), `recipes` y `mealPlan`. |
+
+---
+
+## 13. Dictado por voz y «Empezar de cero»
+
+### Empezar de cero (solo la administradora)
+
+Engranaje en la tarjeta de quien entró → **Empezar de cero** (`components/admin/admin-panel.tsx`).
+
+1. Se eligen qué borrar: inventario, historial, canastas (quedan vacías), comidas de las gatas y, opcionalmente,
+   productos nuevos de la familia y medidas de la casa. Se muestra cuántos registros hay de cada cosa.
+2. Se confirma escribiendo **EMPEZAR**, y se comprueba que la sesión sea la cuenta de Google de la administradora
+   (`isAdminSession()` en `lib/auth.ts`); las reglas de `FIRESTORE.md` lo exigen también en el servidor.
+3. Se descarga un respaldo JSON con todo lo elegido (`backupCollections`).
+4. Se borra de 400 en 400 (`resetCollections`), las canastas quedan en 0 y se escribe `meta/inventory`.
+
+`meta/inventory` es la clave: mientras no existe, la app siembra el inventario de ejemplo cuando `lots` está vacío y
+«rellena» los productos sin lotes. Desde que existe, ya no siembra ni rellena; y cada dispositivo lo vuelve a
+consultar justo antes de sembrar, para que una pestaña abierta en otro celular no reponga los datos de ejemplo.
+
+### Dictado al inventario
+
+Post-it **Voz** del mural → `components/voice/voice-panel.tsx`.
+
+```mermaid
+flowchart LR
+  M["Micrófono<br/>Web Speech API (es-PE)"] --> T["Texto editable"]
+  K["Teclado / dictado del celular"] --> T
+  T --> AI{"¿IA configurada?"}
+  AI -- Sí --> G["Gemini (Firebase AI Logic)<br/>salida JSON con esquema"]
+  AI -- No / falla --> L["Intérprete local<br/>parseLocal()"]
+  G --> C["cleanHeard(): valida ids,<br/>cantidades y unidades"]
+  L --> C
+  C --> R["Filas editables<br/>producto · cantidad · unidad · vence"]
+  R --> X["amountFor(): cantidad exacta<br/>en unidad base"]
+  X --> B["Compras (lotes) y<br/>productos nuevos con su compra"]
+```
+
+- **Dos modos:** «Compré algo» (compras nuevas) y «Esto hay en casa» (para cargar el inventario tras empezar de cero;
+  es el modo por defecto cuando no hay ningún lote).
+- **La IA solo propone; las cantidades las calcula la app.** Gemini recibe el catálogo compacto (`catalogForAI`, ~160
+  líneas con id, unidad, lugar, presentaciones y medidas) y devuelve, por producto: `articleId`, `quantity`, `unit`
+  (`unidad`, `docena`, `g`, `kg`, `ml`, `l`, `presentacion`, `medida`) y `optionId`. `lib/voice.ts` valida todo y
+  convierte con las reglas del catálogo: «2 kilos de tomate» → 16 tomates (piezas por kilo), «una plancha de huevos» →
+  30, «un costal de arroz de 25 kilos» → 25 000 g, «3 tazas de arroz» → 570 g.
+- **Fecha de compra y tamaño del envase:** «recién comprado el 23 de diciembre», «hace dos semanas», «ayer» o «el
+  lunes» fijan el día de compra (`boughtAt`; el vencimiento y el consumo diario se cuentan desde ese día). «Un costal de
+  48 kilos» usa la presentación si existe de ese tamaño y, si no, registra el total (48 kg). La marca («de la marca
+  Súper Cat») no se toma como producto, y «para los gatos» apunta a las croquetas.
+- **Marcas y precios:** un producto puede tener marcas (`Article.brands`: nombre, cómo se dice, precio de referencia
+  de su presentación habitual, una nota y cuál se compra ahora). Las croquetas son **Supercat** (S/ 72 el costal de
+  9 kg, con taurina) desde dic. 2026; antes **Michicat** (S/ 60, más genérica; el dictado suele oírla «Michigan»).
+  Decir solo la marca («un costal de Supercat») basta para reconocer el producto. Cada fila tiene marca y «pagado S/»:
+  el precio dictado («a 72 soles») o el de referencia × cantidad. El lote guarda `brand` y `price` (opcionales).
+  En la estación de las gatas lo importante es que el costal rinda: la meta es ~1 kg por semana (143 g/día) y se
+  compara con el ritmo real.
+- **Productos que no están en el catálogo** se crean como productos nuevos con su tipo y lugar (propuestos por la IA o
+  por `dictionary.ts`), con las mismas reglas que «Nuevo producto».
+- **Lo que no se puede calcular no se adivina:** «medio kilo de queso» (que se cuenta en piezas y no tiene dato de
+  piezas por kilo) queda marcado para que se elija la unidad correcta antes de registrar.
+- **Historial:** cada compra dictada queda como «Compra por voz» o «Inventario por voz», con la frase original y
+  `source: 'voz'`.
+- **Configuración** (`.env.example`): `NEXT_PUBLIC_GEMINI_MODEL` (por defecto `gemini-3.5-flash-lite`),
+  `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` para App Check, `NEXT_PUBLIC_APPCHECK_DEBUG` para probar en localhost y
+  `NEXT_PUBLIC_AI_ENABLED=false` para apagar la IA. Sin IA, el intérprete local entiende frases como «2 kilos de
+  tomate, una plancha de huevos y 3 latas de atún».
+

@@ -7,7 +7,9 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 const cormorant = Cormorant_Garamond({ subsets: ['latin'], weight: ['500', '600'], variable: '--font-cormorant' })
 
 export const metadata: Metadata = {
-  title: 'Cocina · Inventario familiar',
+  title: 'Casa Peralta',
+  applicationName: 'Casa Peralta',
+  appleWebApp: { capable: true, title: 'Casa Peralta', statusBarStyle: 'black-translucent' },
   description: 'Gestiona el inventario de tu hogar explorando una cocina interactiva estilo aventura gráfica.',
   generator: 'v0.app',
   icons: {

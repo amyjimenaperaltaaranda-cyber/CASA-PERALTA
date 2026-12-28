@@ -109,6 +109,15 @@ export async function signInAdminWithGoogle(): Promise<{ email: string }> {
   return { email }
 }
 
+/** ¿La sesión abierta en este dispositivo es la cuenta de Google de la administradora? (sin Firebase: sí). */
+export async function isAdminSession(): Promise<boolean> {
+  if (!firebaseConfigured) return true
+  const { getAuth } = await import('firebase/auth')
+  const auth = getAuth(getFirebaseApp())
+  await auth.authStateReady()
+  return !!ADMIN_EMAIL && (auth.currentUser?.email ?? '').toLowerCase() === ADMIN_EMAIL
+}
+
 export async function signOutAdmin(): Promise<void> {
   if (!firebaseConfigured) return
   const { getAuth, signOut } = await import('firebase/auth')

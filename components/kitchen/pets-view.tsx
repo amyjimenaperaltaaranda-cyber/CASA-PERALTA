@@ -5,7 +5,7 @@ import { Check } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useGame } from '@/components/game/game-provider'
 import { useDismiss } from '@/hooks/use-dismiss'
-import { articleById, formatAmount, formatGrams } from '@/lib/catalog'
+import { articleById, currentBrand, formatAmount, formatGrams, formatSoles } from '@/lib/catalog'
 import { addDays, daysBetween, formatDay } from '@/lib/days'
 import { feedingKey, feedingPlan } from '@/lib/inventory'
 import { summarize } from '@/lib/lots'
@@ -29,7 +29,7 @@ export function PetsView({ origin }: { origin: Point }) {
       eyebrow={meta.eyebrow}
       title={meta.title}
       origin={origin}
-      background={<img src="/images/pets-floor.png" alt="Platos de las gatas y costal de Michicat" className="absolute inset-0 size-full" draggable={false} />}
+      background={<img src="/images/pets-floor.png" alt="Platos de las gatas y costal de croquetas" className="absolute inset-0 size-full" draggable={false} />}
     >
       <motion.aside
         aria-label="Lista de alimentación"
@@ -85,7 +85,7 @@ export function PetsView({ origin }: { origin: Point }) {
       <button
         type="button"
         data-popover-trigger
-        aria-label="Ver duración del costal de Michicat"
+        aria-label="Ver duración del costal de croquetas"
         aria-expanded={bagOpen}
         onClick={() => setBagOpen((open) => !open)}
         className="absolute z-30 cursor-pointer rounded-xl outline-none transition hover:bg-white/10 hover:ring-2 hover:ring-white/40 focus-visible:ring-2 focus-visible:ring-amber-200/80"
@@ -128,10 +128,25 @@ function KibblePanel({ onClose }: { onClose: () => void }) {
   const gap = actualRate !== null && sum.runsOutOn && plannedEnd ? daysBetween(sum.runsOutOn, plannedEnd) : 0
   const ratio = actualRate !== null ? actualRate / planned : null
   const progress = lot ? Math.min(100, Math.round(((lot.initial - sum.total) / lot.initial) * 100)) : 0
+  // Marca y precio: los del costal abierto si se guardaron; si no, los de la marca que se compra ahora.
+  const brandNow = currentBrand(article)
+  const brandName = lot?.brand ?? brandNow?.name ?? null
+  const bagPrice = lot?.price ?? (lot && brandName === brandNow?.name ? brandNow?.price : undefined) ?? null
+  const brandNote = article.brands?.find((brand) => brand.name === brandName)?.note ?? null
+  const perWeek = (grams: number) => `${(Math.round((grams * 7) / 100) / 10).toLocaleString('es-PE')} kg/semana`
 
   const openNew = () => {
     if (lot) dispatch({ type: 'finish', lotId: lot.id })
-    dispatch({ type: 'buy', articleId: article.id, lotId: crypto.randomUUID(), amount: 9000, kg: null, expiresInDays: null })
+    dispatch({
+      type: 'buy',
+      articleId: article.id,
+      lotId: crypto.randomUUID(),
+      amount: 9000,
+      kg: null,
+      expiresInDays: null,
+      ...(brandNow ? { brand: brandNow.name } : {}),
+      ...(brandNow?.price ? { price: brandNow.price } : {}),
+    })
     onClose()
   }
 
@@ -139,7 +154,7 @@ function KibblePanel({ onClose }: { onClose: () => void }) {
     <motion.div
       ref={ref}
       role="dialog"
-      aria-label="Costal de Michicat"
+      aria-label="Costal de croquetas"
       className="glass absolute z-50 w-[clamp(14rem,25%,19rem)] rounded-xl p-4 text-hud-foreground"
       style={{ right: '31%', top: '20%' }}
       initial={{ opacity: 0, scale: 0.9 }}
@@ -160,18 +175,37 @@ function KibblePanel({ onClose }: { onClose: () => void }) {
           <dl className="mt-3 grid grid-cols-2 gap-y-1 text-xs">
             <dt className="text-hud-muted">Quedan</dt>
             <dd className="text-right tabular-nums">{formatAmount(article, sum.total)}</dd>
-            <dt className="text-hud-muted">Ración prevista</dt>
-            <dd className="text-right tabular-nums">{planned} g/día</dd>
+            <dt className="text-hud-muted">Meta</dt>
+            <dd className="text-right tabular-nums">
+              {perWeek(planned)} <span className="text-hud-muted">· {planned} g/día</span>
+            </dd>
             {actualRate !== null && (
               <>
                 <dt className="text-hud-muted">Ritmo real</dt>
-                <dd className="text-right tabular-nums">{Math.round(actualRate)} g/día</dd>
+                <dd className="text-right tabular-nums">
+                  {perWeek(actualRate)} <span className="text-hud-muted">· {Math.round(actualRate)} g/día</span>
+                </dd>
               </>
             )}
             <dt className="text-hud-muted">Se acaba</dt>
             <dd className="text-right">{formatDay(sum.runsOutOn ?? (plannedEnd as string))}</dd>
             <dt className="text-hud-muted">Abierto</dt>
             <dd className="text-right">{formatDay(lot.boughtAt)}</dd>
+            {brandName && (
+              <>
+                <dt className="text-hud-muted">Marca</dt>
+                <dd className="text-right">
+                  {brandName}
+                  {brandNote ? <span className="text-hud-muted"> · {brandNote}</span> : null}
+                </dd>
+              </>
+            )}
+            {bagPrice && (
+              <>
+                <dt className="text-hud-muted">Costó</dt>
+                <dd className="text-right tabular-nums">{formatSoles(bagPrice)}</dd>
+              </>
+            )}
           </dl>
           {ratio !== null && (ratio > 1.08 || ratio < 0.92) && (
             <p className={`mt-2 text-[0.7rem] leading-snug ${ratio > 1.08 ? 'text-hud-warn' : 'text-hud-muted'}`}>

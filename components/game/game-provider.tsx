@@ -2,12 +2,12 @@
 
 import { createContext, type Dispatch, type ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react'
 import { ensureSession } from '@/lib/auth'
-import { dayKey, msUntilMidnight, type RemoteFeeding, saveCatalogChange, saveFeeding, saveHamper, saveLots, saveMovements, saveSettings, subscribeFeeding, subscribeHampers, subscribeHistory, subscribeLots, subscribeProducts, subscribeSettings } from '@/lib/db'
+import { type ResetScope, dayKey, msUntilMidnight, type RemoteFeeding, saveCatalogChange, saveFeeding, saveHamper, saveLots, saveMovements, saveSettings, subscribeFeeding, subscribeHampers, subscribeHistory, subscribeLots, subscribeProducts, subscribeSettings } from '@/lib/db'
 import { firebaseConfigured } from '@/lib/firebase'
 import { type FamilyMember, feedingKey } from '@/lib/inventory'
 import { type Article, type ProductSettings, syncCustomArticles } from '@/lib/catalog'
 import { applyProductAction, applySettings, isProductAction, type ProductAction, type SettingsAction } from '@/lib/products'
-import { applyHamper, type Hamper, type HamperAction, seedHampers } from '@/lib/hampers'
+import { applyHamper, emptyHampers, type Hamper, type HamperAction, seedHampers } from '@/lib/hampers'
 import { applyLoan, type Loan, type LoanAction, seedLoans } from '@/lib/loans'
 import { applyLotAction, type HistoryEntry, isLotAction, type Lot, type LotAction, seedLots, toHistory } from '@/lib/lots'
 import { mainOf, type View, type ZoomView } from '@/lib/scene'
@@ -44,6 +44,8 @@ type GameState = {
 type GameAction =
   | { type: 'login'; member: FamilyMember }
   | { type: 'logout' }
+  /** Tras «Empezar de cero»: vacía en pantalla lo que se borró (Firestore ya lo borró; sin Firebase, solo esto). */
+  | { type: 'resetLocal'; scopes: ResetScope[] }
   | { type: 'zoom'; view: ZoomView }
   | { type: 'back' }
   | { type: 'goto'; view: 'main_kitchen' | 'main_bathroom' }
@@ -92,6 +94,22 @@ function reducer(state: GameState, action: GameAction): GameState {
       return { ...state, player: action.member, view: 'main_kitchen', lastZoom: null }
     case 'logout':
       return { ...state, view: 'login', lastZoom: null }
+    case 'resetLocal': {
+      const has = (scope: ResetScope) => action.scopes.includes(scope)
+      if (has('products')) syncCustomArticles([], [])
+      return {
+        ...state,
+        lots: has('lots') ? [] : state.lots,
+        trash: has('lots') ? [] : state.trash,
+        history: has('movements') ? [] : state.history,
+        products: has('products') ? [] : state.products,
+        archivedProducts: has('products') ? [] : state.archivedProducts,
+        settings: has('productSettings') ? {} : state.settings,
+        hampers: has('hampers') ? emptyHampers(state.today, actor(state)) : state.hampers,
+        feeding: has('petTracker') ? {} : state.feeding,
+        toast: withToast(state, 'Listo: empezamos de cero. Ya puedes registrar el inventario nuevo.'),
+      }
+    }
     case 'zoom':
       return { ...state, view: action.view, lastZoom: action.view }
     case 'back':

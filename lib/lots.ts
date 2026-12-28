@@ -32,6 +32,9 @@ export type Lot = {
   ripe: { score: number; at: string } | null
   /** Lote del que se llenó este (el frasco que sale del costal). */
   parentLotId?: string | null
+  /** Marca comprada (si se sabe) y lo que se pagó en soles por todo el lote. */
+  brand?: string
+  price?: number
 }
 
 /** Cambios que se pueden hacer a mano sobre un lote para partir de valores reales. */
@@ -50,7 +53,7 @@ export type UseInput = { qty?: number; measureId?: string; label?: string; sourc
 export type CookItem = { articleId: string; amount: number } & UseInput
 
 export type LotAction =
-  | { type: 'buy'; articleId: string; lotId: string; amount: number; kg: number | null; expiresInDays: number | null; boughtAt?: string; ripeScore?: number }
+  | { type: 'buy'; articleId: string; lotId: string; amount: number; kg: number | null; expiresInDays: number | null; boughtAt?: string; ripeScore?: number; source?: UseSource; detail?: string; brand?: string; price?: number }
   | ({ type: 'use'; articleId: string; amount: number } & UseInput)
   /** Rellenar el frasco desde el lote grande. `leftover` = lo que aún quedaba en el frasco (0 = estaba vacío). */
   | { type: 'transfer'; articleId: string; lotId: string; container: Container; leftover?: number }
@@ -395,11 +398,14 @@ export function applyLotAction(lots: Lot[], action: LotAction, ctx: { today: str
       by,
       deletedAt: null,
       ripe: article.ripenDays ? { score: action.ripeScore ?? RIPENESS.punto.score, at: boughtAt } : null,
+      // Firestore no acepta `undefined`: solo se guardan si se saben.
+      ...(action.brand ? { brand: action.brand } : {}),
+      ...(action.price !== undefined && action.price > 0 ? { price: Math.round(action.price * 100) / 100 } : {}),
     }
     return {
       lots: [...lots, lot],
       changed: [lot],
-      movements: [{ articleId: article.id, lotId: lot.id, kind: 'buy', amount, detail: `Creado: ${formatAmount(article, amount)} · ingreso ${formatDayShort(boughtAt)}` }],
+      movements: [{ articleId: article.id, lotId: lot.id, kind: 'buy', amount, detail: action.detail ?? `Creado: ${formatAmount(article, amount)}${lot.brand ? ` · ${lot.brand}` : ''}${lot.price ? ` · S/ ${lot.price}` : ''} · ingreso ${formatDayShort(boughtAt)}`, ...(action.source ? { source: action.source } : {}) }],
       message: `Compra guardada: ${formatAmount(article, amount)} de ${lower(article)}`,
     }
   }

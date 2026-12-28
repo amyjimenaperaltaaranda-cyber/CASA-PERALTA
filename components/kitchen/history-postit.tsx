@@ -36,6 +36,7 @@ const FILTERS = [
 
 function nameOf(entry: HistoryEntry) {
   if (entry.articleId.startsWith('hamper:')) return `Canasta de ${hamperDef(entry.articleId.slice(7))?.name ?? entry.articleId.slice(7)}`
+  if (entry.articleId.startsWith('meta:')) return 'Casa Peralta'
   if (entry.articleId.startsWith('loan:')) return loanableDef(entry.articleId.slice(5))?.name ?? entry.articleId.slice(5)
   return articleName(entry.articleId)
 }

@@ -99,6 +99,9 @@ export function applyHamper(hampers: Hamper[], action: HamperAction, ctx: { toda
   return { hampers: hampers.map((entry) => (entry.id === next.id ? next : entry)), changed: next, message, movements }
 }
 
+/** Canastas recién lavadas (al empezar de cero). */
+export const emptyHampers = (today: string, by: string): Hamper[] => hamperDefs.map((def) => ({ id: def.id, level: 0, updatedAt: today, emptiedAt: today, cycles: [], by }))
+
 export function seedHampers(today: string): Hamper[] {
   const levels: Record<string, number> = { mama: 50, nosotras: 25, hermanos: 25 }
   return hamperDefs.map((def) => ({ id: def.id, level: levels[def.id] ?? 0, updatedAt: today, emptiedAt: today, cycles: [], by: 'Inicio' }))
